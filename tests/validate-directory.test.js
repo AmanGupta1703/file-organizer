@@ -2,19 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import os from 'node:os'
+
+import { createTempDirectory } from './helpers/create-temp-directory.js'
 
 import { validateDirectory } from '../src/validate-directory.js'
-
-async function createTempDirectory(t, parent = os.tmpdir()) {
-  const directory = await fs.mkdtemp(path.join(parent, 'file-organizer-'))
-
-  t.after(async () => {
-    await fs.rm(directory, { recursive: true, force: true })
-  })
-
-  return directory
-}
 
 test('rejects an undefined directory', async () => {
   await assert.rejects(validateDirectory(undefined), {
