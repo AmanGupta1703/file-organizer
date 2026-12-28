@@ -9,6 +9,11 @@ function parseCliArgs(args) {
         short: 'd',
         default: false,
       },
+      rename: {
+        short: 'r',
+        type: 'boolean',
+        default: false,
+      },
     },
     allowPositionals: true,
   })
@@ -17,7 +22,11 @@ function parseCliArgs(args) {
     throw new Error('Only one directory can be specified.')
   }
 
-  return { directory: positionals[0], dryRun: values['dry-run'] }
+  return {
+    directory: positionals[0],
+    dryRun: values['dry-run'],
+    rename: values.rename,
+  }
 }
 
 export { parseCliArgs }

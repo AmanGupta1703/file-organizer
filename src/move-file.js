@@ -2,15 +2,34 @@ import path from 'node:path'
 import { constants } from 'node:fs'
 import { copyFile, unlink } from 'node:fs/promises'
 
-async function moveFile(directory, filename, category) {
-  const sourcePath = path.join(directory, filename)
-  const destinationPath = path.join(directory, category, filename)
+import { generateFilename } from './generate-filename.js'
 
-  try {
-    await copyFile(sourcePath, destinationPath, constants.COPYFILE_EXCL)
-  } catch (error) {
-    if (error.code === 'EEXIST') return 'skipped'
-    throw error
+async function moveFile(
+  directory,
+  filename,
+  category,
+  { rename = false } = {},
+) {
+  let counter = 0
+
+  let destinationFilename = filename
+
+  const sourcePath = path.join(directory, filename)
+
+  while (true) {
+    const destinationPath = path.join(directory, category, destinationFilename)
+
+    try {
+      await copyFile(sourcePath, destinationPath, constants.COPYFILE_EXCL)
+      break
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error
+
+      if (!rename) return 'skipped'
+
+      counter++
+      destinationFilename = generateFilename(filename, counter)
+    }
   }
 
   await unlink(sourcePath)

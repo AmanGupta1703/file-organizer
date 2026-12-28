@@ -251,3 +251,283 @@ test('returns skipped on repeated execution after a partial failure', async (t) 
   assert.strictEqual(await fs.readFile(sourcePath, 'utf8'), 'Hello World')
   assert.strictEqual(await fs.readFile(destinationPath, 'utf8'), 'Hello World')
 })
+
+test('moves a file without renaming when there is no conflict', async (t) => {
+  const { directory, filename, category, sourcePath, destinationPath } =
+    await setupMoveTest(t)
+
+  const result = await moveFile(directory, filename, category, {
+    rename: true,
+  })
+
+  assert.strictEqual(result, 'moved')
+  assert.strictEqual(await fs.readFile(destinationPath, 'utf8'), 'Hello World')
+
+  await assert.rejects(fs.lstat(sourcePath), {
+    code: 'ENOENT',
+  })
+})
+
+test('generates an alternative filename when a single conflict exists', async (t) => {
+  const {
+    directory,
+    filename,
+    category,
+    sourcePath,
+    destinationDirectory,
+    destinationPath,
+  } = await setupMoveTest(t)
+
+  await fs.writeFile(destinationPath, 'Existing content')
+
+  const result = await moveFile(directory, filename, category, {
+    rename: true,
+  })
+
+  const renamedPath = path.join(destinationDirectory, 'report (1).pdf')
+
+  assert.strictEqual(result, 'moved')
+  assert.strictEqual(await fs.readFile(renamedPath, 'utf8'), 'Hello World')
+  assert.strictEqual(
+    await fs.readFile(destinationPath, 'utf8'),
+    'Existing content',
+  )
+
+  await assert.rejects(fs.lstat(sourcePath), {
+    code: 'ENOENT',
+  })
+})
+
+test('handles multiple consecutive naming conflicts', async (t) => {
+  const {
+    directory,
+    filename,
+    category,
+    destinationDirectory,
+    destinationPath,
+  } = await setupMoveTest(t)
+
+  await fs.writeFile(destinationPath, 'Original report')
+  await fs.writeFile(
+    path.join(destinationDirectory, 'report (1).pdf'),
+    'First report',
+  )
+  await fs.writeFile(
+    path.join(destinationDirectory, 'report (2).pdf'),
+    'Second report',
+  )
+
+  const result = await moveFile(directory, filename, category, {
+    rename: true,
+  })
+
+  const renamedPath = path.join(destinationDirectory, 'report (3).pdf')
+
+  assert.strictEqual(result, 'moved')
+  assert.strictEqual(await fs.readFile(renamedPath, 'utf8'), 'Hello World')
+
+  const files = await fs.readdir(destinationDirectory)
+
+  assert.strictEqual(files.length, 4)
+})
+
+test('preserves the contents of all existing conflicting files', async (t) => {
+  const {
+    directory,
+    filename,
+    category,
+    destinationDirectory,
+    destinationPath,
+  } = await setupMoveTest(t)
+
+  const firstPath = path.join(destinationDirectory, 'report (1).pdf')
+  const secondPath = path.join(destinationDirectory, 'report (2).pdf')
+
+  await fs.writeFile(destinationPath, 'Original content')
+  await fs.writeFile(firstPath, 'First content')
+  await fs.writeFile(secondPath, 'Second content')
+
+  const result = await moveFile(directory, filename, category, {
+    rename: true,
+  })
+
+  const renamedPath = path.join(destinationDirectory, 'report (3).pdf')
+
+  assert.strictEqual(result, 'moved')
+
+  assert.strictEqual(
+    await fs.readFile(destinationPath, 'utf8'),
+    'Original content',
+  )
+
+  assert.strictEqual(await fs.readFile(firstPath, 'utf8'), 'First content')
+  assert.strictEqual(await fs.readFile(secondPath, 'utf8'), 'Second content')
+  assert.strictEqual(await fs.readFile(renamedPath, 'utf8'), 'Hello World')
+})
+
+test('preserves extension casing when renaming files', async (t) => {
+  const {
+    directory,
+    filename,
+    category,
+    destinationDirectory,
+    destinationPath,
+  } = await setupMoveTest(t, 'REPORT.PDF')
+
+  await fs.writeFile(destinationPath, 'Existing content')
+
+  const result = await moveFile(directory, filename, category, {
+    rename: true,
+  })
+
+  const files = await fs.readdir(destinationDirectory)
+
+  assert.strictEqual(result, 'moved')
+  assert.ok(files.includes('REPORT (1).PDF'))
+})
+
+test('correctly renames extensionless files', async (t) => {
+  const {
+    directory,
+    filename,
+    category,
+    destinationDirectory,
+    destinationPath,
+  } = await setupMoveTest(t, 'README')
+
+  await fs.writeFile(destinationPath, 'Existing content')
+
+  const result = await moveFile(directory, filename, category, {
+    rename: true,
+  })
+
+  const renamedPath = path.join(destinationDirectory, 'README (1)')
+
+  assert.strictEqual(result, 'moved')
+  assert.strictEqual(await fs.readFile(renamedPath, 'utf8'), 'Hello World')
+  assert.strictEqual(
+    await fs.readFile(destinationPath, 'utf8'),
+    'Existing content',
+  )
+})
+
+test('correctly renames hidden files', async (t) => {
+  const {
+    directory,
+    filename,
+    category,
+    destinationDirectory,
+    destinationPath,
+  } = await setupMoveTest(t, '.gitignore')
+
+  await fs.writeFile(destinationPath, 'Existing content')
+
+  const result = await moveFile(directory, filename, category, {
+    rename: true,
+  })
+
+  const renamedPath = path.join(destinationDirectory, '.gitignore (1)')
+
+  assert.strictEqual(result, 'moved')
+  assert.strictEqual(await fs.readFile(renamedPath, 'utf8'), 'Hello World')
+  assert.strictEqual(
+    await fs.readFile(destinationPath, 'utf8'),
+    'Existing content',
+  )
+})
+
+test('uses the first available counter when a numbering gap exists', async (t) => {
+  const {
+    directory,
+    filename,
+    category,
+    destinationDirectory,
+    destinationPath,
+  } = await setupMoveTest(t)
+
+  await fs.writeFile(destinationPath, 'Original report')
+  await fs.writeFile(
+    path.join(destinationDirectory, 'report (1).pdf'),
+    'First report',
+  )
+  await fs.writeFile(
+    path.join(destinationDirectory, 'report (3).pdf'),
+    'Third report',
+  )
+
+  const result = await moveFile(directory, filename, category, {
+    rename: true,
+  })
+
+  const renamedPath = path.join(destinationDirectory, 'report (2).pdf')
+
+  assert.strictEqual(result, 'moved')
+  assert.strictEqual(await fs.readFile(renamedPath, 'utf8'), 'Hello World')
+
+  const files = await fs.readdir(destinationDirectory)
+
+  assert.deepStrictEqual(files.sort(), [
+    'report (1).pdf',
+    'report (2).pdf',
+    'report (3).pdf',
+    'report.pdf',
+  ])
+})
+
+test('propagates unexpected filesystem errors during retry attempts', async (t) => {
+  const {
+    directory,
+    filename,
+    category,
+    sourcePath,
+    destinationDirectory,
+    destinationPath,
+  } = await setupMoveTest(t)
+
+  await fs.writeFile(destinationPath, 'Existing content')
+
+  const error = Object.assign(new Error('Permission denied'), {
+    code: 'EACCES',
+  })
+
+  const originalCopyFile = fs.copyFile
+
+  let attempts = 0
+
+  const mocked = t.mock.method(fs, 'copyFile', async (...args) => {
+    attempts++
+
+    if (attempts === 1) {
+      return originalCopyFile(...args)
+    }
+
+    throw error
+  })
+
+  try {
+    syncBuiltinESMExports()
+
+    await assert.rejects(
+      moveFile(directory, filename, category, { rename: true }),
+      (caught) => caught === error,
+    )
+  } finally {
+    mocked.mock.restore()
+    syncBuiltinESMExports()
+  }
+
+  assert.strictEqual(attempts, 2)
+
+  assert.strictEqual(await fs.readFile(sourcePath, 'utf8'), 'Hello World')
+
+  assert.strictEqual(
+    await fs.readFile(destinationPath, 'utf8'),
+    'Existing content',
+  )
+
+  const renamedPath = path.join(destinationDirectory, 'report (1).pdf')
+
+  await assert.rejects(fs.lstat(renamedPath), {
+    code: 'ENOENT',
+  })
+})
