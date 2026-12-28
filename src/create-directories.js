@@ -24,7 +24,7 @@ async function createDirectories(directory, categories) {
 
 console.log(
   createDirectories(
-    'D:\\00-Downloads',
+    'D:\\00-Downloads\\00-Sample',
     new Set(['Documents', 'Images', 'Code']),
   ),
 )
